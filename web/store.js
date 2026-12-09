@@ -3,7 +3,7 @@
 // Local round trips are a few milliseconds, so there is no optimistic state to reconcile.
 
 import { applyOps, locate, totalDuration, findScene, sceneColors, COLORS } from '/lib/ops.js';
-import { toast } from './util.js';
+import { toast, authorName } from './util.js';
 
 export const S = {
   slug: null,
@@ -40,6 +40,13 @@ export const activeSay = () => {
   const s = S.presence.say;
   return s && Date.now() - s.at < 30 * 60_000 ? s : null;
 };
+// The agent's name as the editor says it: who last listened or wrote on this board ("Claude", "Codex"); on a
+// board no agent has touched, the app last picked in the hand-off dialog, Claude at first.
+export const nameOf = id => {
+  if (!id) try { id = localStorage.getItem('sb.handoffAgent'); } catch {}
+  return authorName(id || 'claude');
+};
+export const agentName = () => nameOf(S.presence.agent);
 // A scene's colour (its own, or the one the editor gives it), worked out once per change.
 let colors = { rev: -1, slug: null, map: new Map() };
 export function sceneColor(s) {

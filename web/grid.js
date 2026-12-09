@@ -1,7 +1,7 @@
 // Board view: the classic storyboard wall. One panel per scene, in order, with its picture
 // and sound written underneath. Drag panels to reorder; drop a file on a panel to give it a render.
 
-import { S, on, emit, commit, select, mediaUrl, upload } from './store.js';
+import { S, on, emit, commit, select, mediaUrl, upload, agentName } from './store.js';
 import { activeRender, layout, forYou, plural } from '/lib/ops.js';
 import { $, h, secs } from './util.js';
 import { icons } from './icons.js';
@@ -36,7 +36,7 @@ function render() {
       h('div.gfacts',
         h('span.gst', { style: { '--sc': STATUS_COLOR[s.status] } }, h('i'), s.status[0].toUpperCase() + s.status.slice(1)),
         r && versionKind(r) && h('span', versionKind(r)),
-        notes.length > 0 && h('span', { class: waiting ? 'wait' : '', 'data-tip': waiting ? 'A note is waiting for you' : '' }, plural(notes.length, 'note')),
+        notes.length > 0 && h('span', { class: waiting ? 'wait' : '', 'data-tip': waiting ? `${agentName()} answered: it’s waiting for you` : '' }, plural(notes.length, 'note')),
       ),
       s.picture && h('div.gtext', s.picture),
       s.sound && h('div.gsound', { html: icons.sound }, h('span', s.sound)),

@@ -2,7 +2,7 @@
 // (holding its last frame if the scene runs longer), a still sits still, and a scene with no
 // render yet shows its storyboard card. Notes pinned on the frame float on top.
 
-import { S, on, emit, here, total, mediaUrl, select, upload, sceneRange, sceneColor } from './store.js';
+import { S, on, emit, here, total, mediaUrl, select, upload, sceneRange, sceneColor, agentName } from './store.js';
 import { RUNNER } from '/lib/sketch-runtime.js';
 import { activeRender, sketchCanvas, parseTimecode } from '/lib/ops.js';
 import { $, h, tc, clamp, secs } from './util.js';
@@ -167,9 +167,9 @@ function update() {
     setLayer('end');
     if (shown.key !== 'empty') {
       endLayer.replaceChildren(h('div.empty-board',
-        h('div', h('b', 'An empty board'), 'Ask an agent to lay out the film, or add the first scene yourself.'),
+        h('div', h('b', 'An empty board'), `${agentName()} lays the film out here, or you can start it yourself.`),
         h('div.empty-actions',
-          h('button.text-btn.primary', { onclick: () => handOff() }, h('span', { html: icons.spark, style: { display: 'inline-grid' } }), 'Hand to an agent'),
+          h('button.text-btn.primary', { onclick: () => handOff() }, h('span', { html: icons.spark, style: { display: 'inline-grid' } }), `Hand to ${agentName()}`),
           h('button.text-btn', { onclick: () => actions.addScene() }, 'Add a scene')),
         h('div.empty-hint', 'or drop clips onto the timeline')));
       shown.key = 'empty';

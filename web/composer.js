@@ -3,7 +3,7 @@
 // soundtrack), and, with Frame on, the exact frame (on the soundtrack: the moment). To show something
 // on the frame itself, the markup button (A) opens the frame large in the annotator.
 
-import { S, on, emit, here, commit, select, scene, hold } from './store.js';
+import { S, on, emit, here, commit, select, scene, hold, agentName } from './store.js';
 import { layout, snapFrame, plural, editList, sendList } from '/lib/ops.js';
 import { $, h, tc, menu, toast } from './util.js';
 import { refreshTip } from './tip.js';
@@ -86,7 +86,7 @@ function render() {
   updateAdd();
   const notes = unsentNotes().length, changes = unsentChanges();
   sendAllBtn.hidden = !notes && !changes;
-  if (notes || changes) sendAllBtn.replaceChildren(h('span', { html: icons.spark, style: { display: 'inline-grid' } }), `Send ${notes + changes}`);
+  if (notes || changes) sendAllBtn.replaceChildren(h('span', { html: icons.spark, style: { display: 'inline-grid' } }), `Send ${notes + changes} to ${agentName()}`);
 }
 
 // The Send button's card lists what is queued, so you can check before you send. A long list shows
@@ -103,7 +103,7 @@ function sendCard() {
     h('div.tip-head', 'Not sent yet'),
     notes > 0 && [h('div.tip-sub', plural(notes, 'note')), rows(list.notes)],
     changes > 0 && [h('div.tip-sub', `${plural(changes, 'change')} you made on the board`), rows(list.changes)],
-    h('div.tip-sub', 'Send queues all of them for the agent (⌘⏎).'),
+    h('div.tip-sub', `Send hands ${agentName()} all of them (⌘⏎).`),
   ];
 }
 sendAllBtn.card = sendCard;
@@ -187,14 +187,15 @@ export async function sendAll() {
 // Queue notes for the board. Offer a handoff prompt if no session is listening or working.
 export async function sendNotes(notes, { what = notes.length ? plural(notes.length, 'note') : '' } = {}) {
   const slug = S.slug, changes = unsentChanges();
-  const j = await commit([{ op: 'notes.send', ids: notes.map(n => n.id) }]);
+  const j = await commit([{ op: 'notes.send', ids: notes.map(n => n.id), to: agentName() }]);
   if (!j || S.slug !== slug) return;
   render();
   if (changes) what = [what, plural(changes, 'change')].filter(Boolean).join(' and ');
-  if (j.codexWake && j.codexWake.status !== 'failed') return toast(`Sent ${what}. Cutroom will queue them for Codex.`);
+  const them = notes.length + changes > 1 ? 'them' : 'it';
+  if (j.codexWake && j.codexWake.status !== 'failed') return toast(`Sent ${what}. Cutroom queues ${them} for the linked Codex chat`);
   const st = agentState(S.board.owner);
-  if (st.key === 'listening') return toast(`Sent ${what}. An agent is listening.`);
-  if (st.key === 'busy') return toast(`Sent ${what}. Queued for the next time an agent listens.`, { ms: 5000 });
+  if (st.key === 'listening') return toast(`Sent ${what} to ${agentName()}: it has ${them} now`);
+  if (st.key === 'busy') return toast(`Sent ${what}. ${agentName()} is working on your earlier notes and gets ${them} the moment it’s done`, { ms: 5000 });
   handOff({ sent: what });
 }
 

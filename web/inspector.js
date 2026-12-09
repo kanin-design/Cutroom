@@ -4,7 +4,7 @@
 // on every change; typing survives because every field has a key, drafts live in `drafts`, and
 // focus and caret are put back afterwards.
 
-import { S, on, emit, commit, select, scene, mediaUrl, sceneRange, upload, here, activeSay, hold } from './store.js';
+import { S, on, emit, commit, select, scene, mediaUrl, sceneRange, upload, here, activeSay, hold, agentName, nameOf } from './store.js';
 import { STATUSES, COLORS, ASPECTS, RENDER_TYPES, RENDER_QUALITIES, sceneRender, filmRenderTypes, layout, noteTime, noteState, forYou, totalDuration, activeRender, findScene, kindName, renderSize, renderLabel, renderQuality, renderCodec, qualityWords, aspectName, plural } from '/lib/ops.js';
 import { $, h, secs, ago, authorName, debounce, autosize, toast, menu, closeMenu, ask, tc as tcFmt } from './util.js';
 import { icons } from './icons.js';
@@ -71,7 +71,7 @@ function unsent(key, putBack, show = v => (v == null || v === '' ? 'It was empty
   const e = S.board.edits?.[key];
   if (!e) return null;
   const back = h('button.link.has-card', { onclick: () => putBack(e.before) }, h('span', { html: icons.undo }), 'Put back');
-  back.card = () => [h('div.tip-head', 'What was there'), h('div.tip-text.tip-was', clipText(show(e.before), 320)), h('div.tip-sub', 'Your change goes with your next Send.')];
+  back.card = () => [h('div.tip-head', 'What was there'), h('div.tip-text.tip-was', clipText(show(e.before), 320)), h('div.tip-sub', `Your change goes to ${agentName()} with your next Send.`)];
   return h('span.unsent-edit', h('span', 'Not sent'), back);
 }
 const clipText = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
@@ -187,7 +187,7 @@ const shownScene = () => scene(S.sel.scene) || (S.board?.scenes.length ? here()?
 
 function scenePanel() {
   const s = shownScene();
-  if (!s) return h('div.sec', h('div.hint', 'No scenes yet. Add one with N, or hand the board to an agent to lay the idea out.'));
+  if (!s) return h('div.sec', h('div.hint', `No scenes yet. Add one with N, or hand the board to ${agentName()} to lay the idea out.`));
   const following = !scene(S.sel.scene);
   const b = S.board;
   const rows = layout(b);
@@ -269,7 +269,7 @@ function renderAsSection(s, b, set, was) {
     pick,
     h('div.render-what', how ? RENDER_TYPES[how.type].what : 'Pick how this scene is made: each scene is its own movie, and the cut joins them.'),
     rows.length > 0 && h('div.props.wide.render-rows', rows.map(([k, v]) => [h('span.label', k), h('span.render-q', v)])),
-    how && !how.draft && !how.final && h('div.hint', 'The agent fills in what draft and final mean for it.'),
+    how && !how.draft && !how.final && h('div.hint', `${agentName()} fills in what draft and final mean for it.`),
   );
 }
 
@@ -319,7 +319,7 @@ function rendersSection(s) {
       h('span.label', 'Versions', h('em', s.renders.length ? String(s.renders.length) : ''), arriving && h('em.arr', '· one arriving')),
     ),
     h('div.versions', { style: { '--ar': `${S.board.width} / ${S.board.height}` } }, tiles),
-    !s.renders.length && !arriving && h('div.hint', { style: { marginTop: '8px' } }, 'Drop a still or clip here, on the monitor or on the scene, or ask an agent for a sketch.'),
+    !s.renders.length && !arriving && h('div.hint', { style: { marginTop: '8px' } }, `Drop a still or clip here, on the monitor or on the scene, or ask ${agentName()} for a sketch.`),
   );
   sec.addEventListener('dragover', e => { e.preventDefault(); sec.classList.add('drop-target'); });
   sec.addEventListener('dragleave', () => sec.classList.remove('drop-target'));
@@ -457,7 +457,7 @@ function renderInfo(b) {
     types.length > 0 && b.scenes.length > 0 && h('div.render-kind', types.filter(n).map(t => h('span', { 'data-tip': RENDER_TYPES[t].what }, RENDER_TYPES[t].label, h('em', String(n(t)))))),
     unset > 0 && b.scenes.length > 0 && h('div.hint', `${plural(unset, 'scene')} not set yet`),
     h('div.render-q', `Each scene is its own movie, made its own way (set it on the scene). The cut fits them all to the film: ${aspectName(b)} at ${+b.fps} fps.`),
-    def && h('div.props.wide', h('span.label', 'Default'), h('span.render-q', { title: 'For scenes that don’t say how they are made (set by the agent)' }, def)),
+    def && h('div.props.wide', h('span.label', 'Default'), h('span.render-q', { title: `For scenes that don’t say how they are made (set by ${agentName()})` }, def)),
   );
 }
 
@@ -530,11 +530,11 @@ export function noteStatus(n) {
   const key = noteState(n);
   switch (key) {
     case 'done': return { key, light: 'is-done', label: 'Resolved', tip: `Resolved${n.resolvedBy ? ` by ${authorName(n.resolvedBy)}` : ''}. Reopen it if it isn’t done.` };
-    case 'draft': return { key, light: 'is-unsent', label: 'Not sent', tip: 'Not sent yet: it goes with your other notes when you press Send.' };
-    case 'working': return { key, light: 'is-work', label: 'Working', tip: 'Work in progress.' };
+    case 'draft': return { key, light: 'is-unsent', label: 'Not sent', tip: `Not sent yet: it goes to ${agentName()} with your other notes when you press Send to ${agentName()}.` };
+    case 'working': return { key, light: 'is-work', label: 'Working', tip: `${nameOf(n.readBy || S.presence.agent)} is working on it.` };
     case 'replied': return { key, light: 'is-ask', label: 'Replied', tip: `${authorName(n.replies.at(-1).author)} replied: read it, then reply or mark it done.` };
-    case 'read': return { key, light: 'is-read', label: 'Read', tip: `Read by ${authorName(n.readBy || 'agent')} ${ago(n.read)}.` };
-    case 'sent': return { key, light: 'is-sent', label: 'Sent', tip: 'Sent: no agent has picked it up yet.' };
+    case 'read': return { key, light: 'is-read', label: 'Read', tip: `Read by ${nameOf(n.readBy || S.presence.agent)} ${ago(n.read)}.` };
+    case 'sent': return { key, light: 'is-sent', label: 'Sent', tip: `Sent: ${agentName()} hasn’t picked it up yet.` };
     default: return { key, light: 'is-ask', label: `From ${authorName(n.author)}`, tip: `${authorName(n.author)} wrote this note to you.` };
   }
 }
@@ -679,7 +679,7 @@ function notesPanel() {
     ),
     groups.length
       ? groups.map(g => h('div.ngroup', { class: g.current ? 'current' : '' }, g.head, g.notes.map(noteCard)))
-      : h('div.sec', h('div.empty-notes', { title: 'Send queues all your drafts at once' }, noteFilter === 'open' ? 'No open notes. Press C to write one.' : noteFilter === 'done' ? 'Nothing resolved yet.' : 'No notes yet.')),
+      : h('div.sec', h('div.empty-notes', { title: `Write as many notes as you like; Send to ${agentName()} sends them all at once` }, noteFilter === 'open' ? 'No open notes. Press C to write one.' : noteFilter === 'done' ? 'Nothing resolved yet.' : 'No notes yet.')),
   ];
 }
 

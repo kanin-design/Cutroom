@@ -3,7 +3,7 @@
 import { clearSounds, clearLayerStates, clearRange, stepPick } from './soundview.js';
 import './sync.js';
 import { arrow } from './jump.js';
-import { S, on, emit, openBoard, undo, redo, select, commit, scene, activeSay, holding } from './store.js';
+import { S, on, emit, openBoard, undo, redo, select, commit, scene, activeSay, holding, agentName, nameOf } from './store.js';
 import { $, h, menu, closeMenu, modal, toast, typing, clamp, tc, ago, ask, authorName } from './util.js';
 import { hydrateIcons, icons } from './icons.js';
 import { pause, toggle, seek, setMuted, end, shuttle } from './player.js';
@@ -23,6 +23,9 @@ hydrateIcons();
 // ---------------------------------------------------------------- top bar
 
 const boardTitle = $('#boardTitle'), boardMeta = $('#boardMeta'), renderKind = $('#renderKind'), presence = $('#presence'), presenceSay = $('#presenceSay');
+const presenceName = $('#presenceName'), addBtn = $('#cbSend');
+// The agent's app, as the welcome names it: Claude works in Claude Code.
+const appName = () => (nameOf() === 'Claude' ? 'Claude Code' : nameOf());
 const presenceLight = $('#presenceLight'), presenceScene = $('#presenceScene'), presenceProg = $('#presenceProg'), forYouChip = $('#forYou');
 
 on('board', () => {
@@ -50,6 +53,8 @@ function renderPresence() {
   presence.classList.toggle('busy', !!say && recent);
   presenceLight.className = `light ${st.light}`;
   refreshTip(presence);
+  presenceName.textContent = agentName();
+  addBtn.title = `Add this note (Enter). ${agentName()} gets nothing until you send.`;
   presenceSay.textContent = say ? say.text : '';
   const s = say?.scene && scene(say.scene);
   presenceScene.hidden = !s;
@@ -110,10 +115,10 @@ async function boardMenu(anchor) {
       h('span.bt', b.title),
       h('span.bsub', [b.owner || 'no owner', ago(new Date(b.updated).toISOString()), plural(b.scenes, 'scene')].join(' · ')),
     ),
-    b.unsent + b.changes > 0 && h('span.bunsent', { 'data-tip': `${waiting(b.unsent, b.changes)} you haven’t sent yet: open the board and press Send` }, String(b.unsent + b.changes)),
+    b.unsent + b.changes > 0 && h('span.bunsent', { 'data-tip': `${waiting(b.unsent, b.changes)} you haven’t sent yet: open the board and press Send to ${nameOf(b.agent)}` }, String(b.unsent + b.changes)),
     b.forYou > 0 && h('span.bfor', { 'data-tip': `${plural(b.forYou, 'note')} waiting on you` }, String(b.forYou)),
-    b.listening > 0 ? h('i.light.is-on', { 'data-tip': 'An agent is listening for your notes on this board' })
-      : b.busy && h('i.light.is-work', { 'data-tip': 'An agent is working on this board' }),
+    b.listening > 0 ? h('i.light.is-on', { 'data-tip': `${nameOf(b.agent)} is listening for your notes on this board` })
+      : b.busy && h('i.light.is-work', { 'data-tip': `${nameOf(b.agent)} is working on your notes on this board` }),
     h('button.barch', { title: 'Rename, settings, archive or delete', html: icons.more, onclick: ev => { ev.stopPropagation(); boardActions(b, ev.currentTarget.getBoundingClientRect()); } }),
   );
   menu(r.left, r.bottom + 6, [
@@ -165,8 +170,8 @@ on('board-deleted', slug => {
 // once it has the board, so the new board opens straight onto handing it over.
 function newBoardForm(onDone) {
   let aspect = '16:9', fps = 30;
-  const brief = h('textarea.field.nb-brief', { rows: 4, placeholder: 'What is it? Describe the idea, the length and the feel in a few lines.' });
-  const title = h('input.field', { placeholder: 'Title (optional)' });
+  const brief = h('textarea.field.nb-brief', { rows: 4, placeholder: `What is it? The idea, the length, the feel, in a few lines. ${nameOf()} takes it from there.` });
+  const title = h('input.field', { placeholder: `Title (optional: ${nameOf()} can name it)` });
   // A row of choices, like a segmented control.
   const choose = (values, get, set, label) => {
     const seg = h('div.seg.nb-seg');
@@ -229,9 +234,9 @@ function startScreen({ error = null } = {}) {
       ? [h('h1', 'Your boards didn’t open'), h('p', error),
           h('div.row', h('button.text-btn.primary', { onclick: () => route() }, 'Try again'))]
       : [h('h1', 'Start a film'),
-          h('p', 'Describe your film, then hand the new board to Claude Code or Codex to lay out its scenes.'),
+          h('p', `Say what it is. Cutroom makes a board for it and hands it to ${nameOf()}, who lays the idea out as scenes on a timeline for you to watch and mark up.`),
           newBoardForm(),
-          h('p.welcome-alt', 'You can also ask for a storyboard from a session with the Cutroom skill.')],
+          h('p.welcome-alt', `Or ask ${nameOf()} to plan a film on the storyboard, in any ${appName()} session that has the storyboard skill.`)],
   )));
   started();
 }
@@ -248,7 +253,7 @@ function started() {
 
 // The agent pointing at something: select it and move the playhead there.
 on('agent-focus', m => {
-  const who = authorName(m.by || 'agent');
+  const who = nameOf(m.by || S.presence.agent);
   if (S.playing) pause();
   if (m.note) {
     const n = S.board.notes.find(x => x.id === m.note);
@@ -301,8 +306,9 @@ on('annotate', () => annotateHere());
 
 // ---------------------------------------------------------------- updates
 // The server says which build of the editor it serves. If this tab is running an older one, it says so plainly,
-// in the update bar. Refresh keeps the board, playhead, selection and undo. Closing the bar leaves
-// the small chip in the top bar.
+// like a web app asking to be refreshed: a bar under the top bar with Refresh, which keeps the board, playhead,
+// selection and undo. It never reloads under you while you look at it; only a tab in the background reloads by
+// itself. Closing the bar leaves the small chip in the top bar.
 const BUILD = document.querySelector('meta[name="sb-build"]')?.content;
 let updatePending = false;
 function saveView(updated = false) {
@@ -324,6 +330,11 @@ function reloadNow() {
   saveView(true);
   location.reload();
 }
+// a tab nobody is looking at updates by itself, unless something is still being saved or written
+const reloadUnseen = () => {
+  if (updatePending && document.visibilityState === 'hidden' && !S.playing && !holding()) reloadNow();
+};
+document.addEventListener('visibilitychange', reloadUnseen);
 on('build', build => {
   if (!BUILD || BUILD.startsWith('%') || build === BUILD || updatePending) return;
   updatePending = true;
@@ -331,6 +342,7 @@ on('build', build => {
   chip.onclick = $('#updateGo').onclick = reloadNow;
   $('#updateLater').onclick = () => { bar.hidden = true; chip.hidden = false; };
   bar.hidden = false;
+  reloadUnseen();
 });
 
 // ---------------------------------------------------------------- transport + toolbar
@@ -426,9 +438,9 @@ on('panel', () => setPanel(true));
 const KEYS = [
   ['Space', 'Play / pause'], ['J K L', 'Back, stop, forward (again for 2×, 4×, 8×)'], ['← →', 'Stopped: one frame (⇧ ten). Playing: jump a second (⇧ ten), hold to go faster'],
   ['↑ ↓', 'Previous / next cut'], ['⇧↑ ⇧↓', 'Previous / next note'], ['Home End', 'Start / end'], ['Click the timecode', 'Type a time: 2115, or +12 frames'],
-  ['⇧L', 'Loop the selected scene'], ['M', 'Mute'], ['F', 'Full-screen playback (on/off)'], ['C', 'Add a note'], ['⌘⏎', 'Send your notes'],
+  ['⇧L', 'Loop the selected scene'], ['M', 'Mute'], ['F', 'Full-screen playback (on/off)'], ['C', 'Add a note'], ['⌘⏎', () => `Send your notes to ${agentName()}`],
   ['⇧F', 'Note about this exact frame (on/off)'], ['A', 'Mark up this frame (or double-click the picture)'],
-  ['R', 'Request a render of the film, a scene or a frame'], ['I', 'Hide or show the side panel'],
+  ['R', () => `Ask ${agentName()} for a render: the film, a scene or a frame`], ['I', 'Hide or show the side panel'],
   ['N', 'New scene after the selection'], ['S', 'Split at the playhead'], ['⌘D', 'Duplicate scene'], ['⌫', 'Delete scene'],
   ['1 – 4', 'Status: idea, draft, review, approved'], ['[ ]', 'Select previous / next scene'], ['⌘Z  ⇧⌘Z', 'Undo / redo'], ['= −', 'Zoom in / out'],
   ['⇧Z', 'Fit timeline'], ['G', 'Edit / Board view'], ['Pinch · ⌘ scroll', 'Zoom the timeline'], ['Alt-drag an edge', 'Roll a cut'],
@@ -437,7 +449,7 @@ const KEYS = [
 ];
 
 function showKeys() {
-  modal([h('h2', 'Keyboard'), h('div.keys', KEYS.map(([k, v]) => h('div', h('span', v), h('kbd', k))))]);
+  modal([h('h2', 'Keyboard'), h('div.keys', KEYS.map(([k, v]) => h('div', h('span', typeof v === 'function' ? v() : v), h('kbd', k))))]);
 }
 
 // Watching full screen, only the playback keys work: nothing gets edited out of sight.

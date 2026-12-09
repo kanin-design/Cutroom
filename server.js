@@ -114,7 +114,7 @@ const live = new Map(); // slug -> { slug, board, written, clients:Set, waiters:
 const AUTHORS_NOT_AGENTS = ['you', 'storyboard', 'sketches folder'];
 function lastAgentEntry(slug) {
   const e = store.readLog(slug, { limit: 200 }).findLast(x => !AUTHORS_NOT_AGENTS.includes(x.author));
-  return e ? Date.parse(e.created) || 0 : 0;
+  return { at: e ? Date.parse(e.created) || 0 : 0, agent: e?.author ?? null };
 }
 
 function open(slug) {
@@ -127,8 +127,10 @@ function open(slug) {
   }
   if (L) return L;
   const board = store.read(slug);
+  const heard = lastAgentEntry(slug);
   L = {
-    slug, board, written: fs.readFileSync(store.file(slug), 'utf8'), clients: new Set(), waiters: new Set(), say: null, lastAgentAt: lastAgentEntry(slug),
+    slug, board, written: fs.readFileSync(store.file(slug), 'utf8'), clients: new Set(), waiters: new Set(), say: null, lastAgentAt: heard.at,
+    agent: heard.agent, // who last listened or wrote here ("claude", "codex"): the name the editor shows
     handed: false, // a wait handed the session notes, and it hasn't started waiting again: it's on them
     answering: 0, // a wait handed it a ping alone: until then it counts as listening, while it answers
     ping: { seq: 0, delivered: 0, at: 0, heard: 0 }, // the user looking for the session's window
@@ -158,7 +160,8 @@ function reloadFromDisk(L) {
     L.board = board;
     L.written = store.write(L.slug, board);
     L.lastAgentAt = Date.now();
-    const entry = { rev: board.rev, author: 'local edit', created: new Date().toISOString(), summaries: ['edited board.json directly'], ops: [] };
+    // board.json is edited by hand by the agent that has the board (the user edits in the editor)
+    const entry = { rev: board.rev, author: L.agent || 'claude', created: new Date().toISOString(), summaries: ['edited board.json directly'], ops: [] };
     store.appendLog(L.slug, entry);
     broadcast(L, { type: 'reset', board, entry });
     for (const w of L.waiters) w(entry);
@@ -177,6 +180,7 @@ function commit(L, ops, { author = 'you', client = null } = {}) {
   const entry = { rev: batch.rev, author, created: now, summaries: res.summaries, ops: res.applied, inverse: res.inverse };
   store.appendLog(L.slug, entry);
   if (author !== 'you') L.lastAgentAt = Date.now();
+  if (!AUTHORS_NOT_AGENTS.includes(author)) L.agent = author;
   broadcast(L, batch);
   for (const w of L.waiters) w(entry);
   scheduleRedraw(L);
@@ -237,7 +241,8 @@ function presence(L) {
   const working = L.handed || L.board.notes.some(n => noteState(n) === 'working');
   const busyUntil = !watching && working ? L.lastAgentAt + BUSY_FOR : 0;
   const ping = L.ping.at ? { at: L.ping.at, heard: L.ping.heard >= L.ping.at ? L.ping.heard : 0 } : null;
-  return { type: 'presence', watching, answeringUntil: L.answering, busyUntil, say: L.say, lastAgentAt: L.lastAgentAt, ping, codexWake: wakeStatus(L.slug) };
+  const codexWake = wakeStatus(L.slug);
+  return { type: 'presence', watching, answeringUntil: L.answering, busyUntil, say: L.say, lastAgentAt: L.lastAgentAt, agent: L.agent || (codexWake ? 'codex' : null), ping, codexWake };
 }
 
 // ---------------------------------------------------------------- http
@@ -281,7 +286,7 @@ async function api(req, res, url, [a, slug, action]) {
         const b = live.get(x.slug)?.board || store.read(x.slug);
         const L = live.get(x.slug);
         const p = L ? presence(L) : null;
-        return { ...x, listening: p ? p.watching || +(p.answeringUntil > Date.now()) : 0, busy: !!p && p.busyUntil > Date.now(), forYou: b.notes.filter(forYou).length, open: b.notes.filter(n => !n.resolved && n.sent).length, unsent: b.notes.filter(n => n.author === 'you' && !n.sent && !n.resolved).length, changes: editList(b).length };
+        return { ...x, agent: p?.agent ?? null, listening: p ? p.watching || +(p.answeringUntil > Date.now()) : 0, busy: !!p && p.busyUntil > Date.now(), forYou: b.notes.filter(forYou).length, open: b.notes.filter(n => !n.resolved && n.sent).length, unsent: b.notes.filter(n => n.author === 'you' && !n.sent && !n.resolved).length, changes: editList(b).length };
       });
       return send(res, 200, { boards });
     }
@@ -355,6 +360,7 @@ async function api(req, res, url, [a, slug, action]) {
     const body = await json(req);
     try { L.say = makeSay(L.board, body, body.author || 'claude'); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
     L.lastAgentAt = Date.now();
+    if (L.say) L.agent = L.say.author;
     broadcast(L, presence(L));
     return send(res, 200, { ok: true });
   }

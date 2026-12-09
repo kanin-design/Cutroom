@@ -2,7 +2,7 @@
 // 720p, as a draft or final. A request is a note with `render`, sent at once, so it shows where it stands
 // like any note: read, working (with the agent’s progress in the top bar), replied with the file, done.
 
-import { S, on, commit, here, scene } from './store.js';
+import { S, on, commit, here, scene, agentName } from './store.js';
 import { RENDER_SIZES, RENDER_QUALITIES, RENDER_TYPES, renderSize, renderCodec, renderLabel, layout, noteState, noteTime, snapFrame, plural, sceneRender, filmRenderTypes } from '/lib/ops.js';
 import { $, h, menu, closeMenu, tc, secs, toast } from './util.js';
 import { icons } from './icons.js';
@@ -57,7 +57,7 @@ export function openRender({ scene: sceneId = null } = {}) {
   let pick = (scene(sceneId) || scene(S.sel.scene) || hit?.scene)?.id ?? null;
   const words = h('textarea.field.rq-words', {
     rows: 2,
-    placeholder: 'Anything else the agent should know? (optional)',
+    placeholder: `Anything else ${agentName()} should know? (optional)`,
     onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } },
   });
   const pop = h('div.pop.render-pop');
@@ -86,7 +86,7 @@ export function openRender({ scene: sceneId = null } = {}) {
     const missing = plan && what === 'film' ? plan.scenes.filter(x => !x.render) : [];
     // Parts that don't apply are left out (replaceChildren would print `false`).
     pop.replaceChildren(...[
-      h('h3', 'Request a render'),
+      h('h3', `Render with ${agentName()}`),
       open.length > 0 && h('div.rq-open', open.map(n => {
         return h('div.rq', { onclick: () => { closeMenu(); actions.openNote(n); }, title: 'Open the request' },
           h('span.rq-num', `#${b.notes.indexOf(n) + 1}`),
@@ -111,19 +111,19 @@ export function openRender({ scene: sceneId = null } = {}) {
       what !== 'film' && how && h('div.rq-how', RENDER_TYPES[how.type].label, how[quality] && h('span', ` · ${how[quality]}`)),
       what === 'film' && filmRenderTypes(b).length > 0 && h('div.rq-how', 'Each scene its own way: ', filmRenderTypes(b).map(t => RENDER_TYPES[t].label).join(' · ')),
       what === 'film' && plan && h('div.rq-ready', { class: missing.length ? '' : 'all' },
-        missing.length ? `${plan.ready} of ${plan.total} scenes have a render that fits. The request includes rendering the remaining scenes:` : `Every scene has a render that fits: the cut is ready to make.`),
+        missing.length ? `${plan.ready} of ${plan.total} scenes have a render that fits. ${agentName()} renders the others first, each its own way:` : `Every scene has a render that fits: the cut is ready to make.`),
       what === 'film' && missing.length > 0 && h('div.rq-missing', missing.slice(0, 5).map(x => h('div', h('b', String(x.n).padStart(2, '0')), ` ${x.title}`, h('span', ` · ${x.how ? x.how.name : 'not set'} · has ${x.has}`))),
         missing.length > 5 && h('div', h('span', `and ${missing.length - 5} more`))),
       h('div.rq-spec', still ? `One ${w}×${hh} still · PNG` : `${w}×${hh} · ${+b.fps} fps · ${renderCodec({ size, quality }, false)}`),
       words,
       h('div.row',
         h('button.text-btn', { onclick: () => closeMenu() }, 'Cancel'),
-        h('button.text-btn.primary', { onclick: send, title: 'Send the request (⌘⏎)' }, h('span', { html: icons.spark, style: { display: 'inline-grid' } }), 'Send request')),
+        h('button.text-btn.primary', { onclick: send, title: `Send the request to ${agentName()} (⌘⏎)` }, h('span', { html: icons.spark, style: { display: 'inline-grid' } }), `Send to ${agentName()}`)),
       h('div.rq-instant',
-        what === 'film' && plan && h('button.link', { title: missing.length ? `Cut it here from the renders there are; the versions the ${plural(missing.length, 'other scene')} have stand in (a preview)` : 'Cut it here from the scenes’ renders, fitted and conformed to the film', onclick: () => { closeMenu(); exportCut(size, quality, missing.length > 0); } },
+        what === 'film' && plan && h('button.link', { title: missing.length ? `Cut it here from the renders there are; the versions the ${plural(missing.length, 'other scene')} have stand in (a preview)` : `Cut it here from the scenes’ renders, fitted and conformed to the film: no ${agentName()} needed`, onclick: () => { closeMenu(); exportCut(size, quality, missing.length > 0); } },
           missing.length ? 'Cut it now with what there is' : 'Cut it now'),
         what === 'film' && plan && h('span.rq-or', ' · '),
-        h('button.link', { title: 'The current versions cut together at half size, made in Cutroom', onclick: () => { closeMenu(); exportAnimatic(); } }, what === 'film' && plan ? 'the animatic' : 'Or download the animatic now')),
+        h('button.link', { title: `The current versions cut together at half size, made here in a moment: no ${agentName()} needed`, onclick: () => { closeMenu(); exportAnimatic(); } }, what === 'film' && plan ? 'the animatic' : 'Or download the animatic now')),
     ].filter(Boolean));
   };
   draw();
@@ -190,9 +190,10 @@ function renderButton() {
   dot.classList.toggle('working', open.some(n => noteState(n) === 'working'));
   btn.title = open.length
     ? `${plural(open.length, 'render request')} open: see where they stand, or ask for another (R)`
-    : 'Request a render at 4K, 1080p or 720p (R)';
+    : `Ask ${agentName()} for a render: the 4K master, 1080p or 720p (R)`;
 }
 
 btn.addEventListener('click', () => openRender());
 on('board', renderButton);
 on('open', renderButton);
+on('presence', renderButton); // its tooltip names the agent

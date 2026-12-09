@@ -7,7 +7,7 @@
 // Two events: 'sound' when the rows change (a new set, shown or hidden: the timeline lays out again) and
 // 'sound-paint' when only what they show changes (picks, mute and solo, a layer's waveform arriving: a redraw).
 
-import { S, on, emit, mediaUrl, commit, soundTime } from './store.js';
+import { S, on, emit, mediaUrl, commit, soundTime, agentName } from './store.js';
 import { h, toast, menu } from './util.js';
 
 export const MIX_H = 46;  // the mix's waveform, above the layers
@@ -298,7 +298,7 @@ async function markRemoval(group) {
   const sounds = group.map(asNoteSound);
   const j = await commit([{ op: 'note.add', note: { soundtrack: true, sounds, text: REMOVE[sounds.length > 1 ? 1 : 0] } }]);
   if (!j) return;
-  toast(`Marked for removal. Send it with your other notes.`);
+  toast(`Marked for removal: ${agentName()} gets it with your other notes when you send them`);
   emit('sound-paint');
 }
 
